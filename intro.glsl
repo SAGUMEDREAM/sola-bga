@@ -148,9 +148,7 @@ vec3 tunnel(vec2 p){
     float turn=bendA.x;
     float flight=(F-705.2)/16.875;
     float dt=fract(-flight);
-    float nearR=arch.z/(.36+dt*16.875);
     vec2 vp=vec2(.062*sin(turn*1.91+F*.012),-.029*cos(F*.040+turn));
-    vec2 shift=vec2(bendB.x,-bendA.w)*.42;
     vec3 bg=wave(p+vec2(.013,.009),.068)*.66;
     bg+=.30*skyDust(p,F,15.,14.,vec2(.021,.001))*vec3(.76,.78,1.);
     vec3 c=bg;
@@ -162,18 +160,22 @@ vec3 tunnel(vec2 p){
     float gl=exp(-pow2((wire-.018*r)/w))*.71;
     gl*=smoothstep(.05,.36,r)*(.41+.39*sin(r*23.-F*.48)+.19);
     c+=vec3(.75,.78,1.)*gl;
+    // A gate moves from slot j to j-1 as dt wraps. Its pose and brightness
+    // must follow continuous distance, including while it becomes the nearest.
     for(int j=0;j<4;j++){
-        float layer=float(j);
-        float rho=arch.z/(.36+(dt+layer)*16.875);
+        float depth=dt+float(j);
+        float layer=max(0.,depth-1.)+.5*pow2(min(depth,1.));
+        float rho=arch.z/(.36+depth*16.875);
         float an=arch.w+layer*.12;
-        vec2 off=j==0?arch.xy:arch.xy*.46+vp*.54;
+        float distant=smoothstep(.65,1.35,depth);
+        vec2 off=mix(arch.xy,vp,.54*distant);
         float g=gate(p-off,rho,an,.121);
-        float fall=exp(-.75*layer)*ease(1.44,.79,rho);
+        float fall=exp(-.75*layer)*ease(1.44,.79,rho)*ease(4.,3.6,depth);
         float sheen=.68+.32*sin(atan(p.y-off.y,p.x-off.x)+an+F*.011);
         float glint=.91-.57*ease(719.,701.,F)+.11*sin(F*.057);
         glint=clamp(glint*(.54+.77*ease(.09,.39,rho)),.1,1.);
         c=mix(c,vec3(.95,.96,1.)*mix(.73,1.,sheen)*glint,g*fall);
-        if(j==0)c+=vec3(.041,.043,.074)*gate(p-off,rho,an,.168)*fall;
+        if(distant<1.)c+=vec3(.041,.043,.074)*gate(p-off,rho,an,.168)*fall*(1.-distant);
     }
     // Two polished tubular supports, with regularly spaced joints.
     for(int k=0;k<3;k++){
@@ -214,6 +216,7 @@ vec3 tunnel(vec2 p){
         c=mix(c,white,mask);
         c+=vec3(.038,.048,.109)*exp(-abs(edge)*102.)*depth;
     }
-    c+=.32*vec3(.72,.76,1.)*gate(p-vp*.47,.026+fract(-flight)*.033,turn,.09);
+    float accent=ease(0.,.18,dt)*ease(1.,.82,dt);
+    c+=.32*vec3(.72,.76,1.)*gate(p-vp*.47,.026+dt*.033,turn,.09)*accent;
     return c;
 }

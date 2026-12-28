@@ -6,10 +6,41 @@ from functools import lru_cache
 ROOT=Path(__file__).resolve().parent
 TRACKS=ROOT/'tracks'
 CUES=np.loadtxt(TRACKS/'cues.csv',delimiter=',')
-RAIL=np.loadtxt(TRACKS/'rail.csv',delimiter=',')
 BEAMS=np.loadtxt(TRACKS/'beams.csv',delimiter=',')
-GATES=np.loadtxt(TRACKS/'gates.csv',delimiter=',')
 RIG=np.loadtxt(TRACKS/'armillary.csv',delimiter=',')
+
+def _stabilize_rail(samples):
+    """Fit each 30 Hz ribbon cross section once, before subframe interpolation."""
+    if len(samples)<3:
+        return samples
+    # A centered quadratic follows acceleration through turns without a time lag.
+    t=np.arange(-15,16)
+    index=np.arange(len(samples))[:,None]+t
+    window=np.exp(-.5*(t/3.5)**2)*((index>=0)&(index<len(samples)))
+    index=index.clip(0,len(samples)-1)
+    basis=np.column_stack((np.ones_like(t),t,t*t))
+    values=samples[index]
+    confidence=np.ones(len(samples))
+    for _ in range(4):
+        weighted=basis.T*(window*confidence[index])[:,None,:]
+        fit=np.linalg.solve(weighted@basis,weighted@values)[:,0,:]
+        # Gate occlusions can corrupt several coefficients together. Downweight
+        # the whole observation when the joint residual exceeds ~0.05 radians.
+        error=np.sum((samples-fit)**2,axis=1)
+        confidence=(1+error/.05**2)**-2
+    return fit
+
+def _stabilize_gates(samples):
+    # The nearest gate changes every 16.875 ticks. Its measured center also
+    # drives the long supports, which must stay continuous across handoffs.
+    t=np.arange(-14,15)
+    kernel=np.exp(-.5*(t/3.5)**2)
+    padded=np.pad(samples,((14,14),(0,0)),mode='edge')
+    return np.column_stack([np.convolve(col,kernel/kernel.sum(),'valid') for col in padded.T])
+
+RAIL=_stabilize_rail(np.loadtxt(TRACKS/'rail.csv',delimiter=','))
+GATES=_stabilize_gates(np.loadtxt(TRACKS/'gates.csv',delimiter=','))
+
 FPS=60
 N=8762
 HARD_CUTS={322,628,629,630,631,699,1284,1884,1913,1914,1915,1916,1917,1918,1919,1957,2216,2254,2517,2554,2589,2590,2597,2606,2614,2624,2894,2924,3177,3213,3507,3766,3804,4069,4103,4175,4182}
